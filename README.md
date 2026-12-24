@@ -58,7 +58,7 @@ Each test class creates its own throwaway database from the scripts in `db/`, ru
 - **Daily seed:** running it again adds missing slots and never brings back a removed menu.
 - **Browser prices are ignored:** an order that sends its own price still costs the menu price.
 - **Saved orders keep their prices:** an order keeps its names and prices after the menu changes.
-- **Menu setup:** add, edit, hide and remove items and extras, change the punch card, and reject bad menus with nothing saved. The Menu setup screen has its own tests in the client repo: `npm test`.
+- **Menu setup:** add, edit, hide and remove items and extras, change the punch card, and reject bad menus with nothing saved. The screens have their own tests in the client repo: `npm test`.
 
 The race tests were checked by taking the slot lock and the punch-card lock out of the order code, one at a time. The matching test then failed, and passed again once the lock was back.
 
@@ -96,13 +96,14 @@ Locks are always taken in the same order (slot, then punch card), and an order t
 | Which drink is free | When the card reaches its size (default 10, set in Menu setup), the **cheapest paid drink in that order** is free at its size price. **Extras on it are still charged.** The card then carries on from the remainder: 8 + 3 drinks gives one free drink and a card at 1. A big order can earn more than one. |
 | Shrinking the card | If staff lower the card size below the punches a customer already has, the card counts as one short of full: 8 punches on a card cut to 5 shows as 4 of 5, and the next paid drink completes it. |
 | Free drink and coupon | Both apply. The free drink comes off first, then the coupon's percentage off what is left, rounded to 0.01 (half away from zero). |
-| Coupons | One per order, case-insensitive. An unknown or inactive code is rejected, never silently dropped. |
+| Coupons | One per order, case-insensitive. An unknown or inactive code is rejected, never silently dropped. A code that was typed without pressing **Apply** still counts when the order is placed. |
+| Menu changes on an open kiosk | The kiosk checks the menu every 15 seconds. A basket drink that left the menu, or lost an extra, is marked and must be changed or removed before checkout; the rest of the basket is still priced. |
 | One place in a slot | **One order**, whatever its size. Seeded slots hold 5 orders. |
 | Past slots | Slots that have already started are hidden and rejected by the server. The kiosk shows the next day that still has slots: today, or tomorrow once today is over. |
 | Time zone | Slots are in branch local time, `Asia/Jerusalem` (`Branch:TimeZone`). The database container runs in the same zone so the seed's `CURDATE()` matches. |
 | Wording | Menu setup says "Drinks to collect before one is free"; the kiosk says "Your 10th drink is free". Both mean every 10th drink is free. |
 | Removing items | Removing an item deletes it from the menu. Past orders are unaffected because they hold their own copies. Unticking "On menu" hides it instead. |
-| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, so nothing typed is silently lost. If two staff edit at once, the last save wins, and it also removes items and extras the other added in the meantime. The exception is a save that still contains something the other removed: it is refused with a message to reload. |
+| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, and won't open another row over a half-typed one, so nothing typed is silently lost. If two staff edit at once, the last save wins, and it also removes items and extras the other added in the meantime. The exception is a save that still contains something the other removed: it is refused with a message to reload. |
 | Missing design controls | Edit, remove and add for items and extras, and edit or remove for basket lines, follow the design's style. **Edit** on an item loads it into the "Add an item" card. |
 | Branch selector | Not built, as the brief allows (one branch). |
 | Slot list | The kiosk shows the next 14 slots (two rows, like the design), with "Show later times" for the rest. It refreshes every 30 seconds and right after a "just filled up" error. |
@@ -113,7 +114,7 @@ Locks are always taken in the same order (slot, then punch card), and an order t
 - Pickup slots are created by the seed script, not on a schedule, so it must be run again each day (see above).
 - If the connection drops after the server saves an order but before the kiosk hears back, placing it again creates a second order.
 - Slot capacity is fixed at 5 by the seed; there is no screen for it (none was asked for).
-- Only Menu setup has client-side automated tests (run `npm test` in the client repo). The kiosk and checkout screens have none. All screens were checked by hand in Chrome at 1080 px and 375 px: a full order, the "just filled up" error, the coupon, and saving the menu.
+- The client tests (`npm test` in the client repo) cover Menu setup edits, menu changes on an open kiosk, network failures, the basket editor and typed coupons, not every path. All screens were also checked in Chrome at 1080, 375 and 320 px: a full order, the "just filled up" error, the coupon, and saving the menu.
 - Checking that the screens match the designs was done by eye against the brief's PDF appendix; the separate design PNGs the brief mentions were not supplied.
 - If a customer's quote and the final order differ (the menu changed, or another order used the same punch card in between), the server's figure at order time wins, and the success screen shows it.
 
