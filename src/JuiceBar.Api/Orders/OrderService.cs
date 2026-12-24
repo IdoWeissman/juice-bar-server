@@ -129,6 +129,7 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
     {
         if (lines is null || lines.Count == 0) throw ApiException.Invalid("Your basket is empty.", "lines");
         if (lines.Count > MaxLines) throw ApiException.Invalid($"A basket can hold up to {MaxLines} lines.", "lines");
+        if (lines.Any(l => l is null)) throw ApiException.Invalid("A basket line cannot be empty.", "lines");
 
         var items = await MenuStore.ItemsById(db, lines.Select(l => l.MenuItemId).Distinct(), tx);
         var extras = await MenuStore.ExtrasById(db, lines.SelectMany(l => l.ExtraIds ?? []).Distinct(), tx);
@@ -136,7 +137,7 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
         return lines.Select(l =>
         {
             if (!items.TryGetValue(l.MenuItemId, out var item) || !item.OnMenu)
-                throw ApiException.Invalid("An item in your basket is no longer on the menu.", "lines");
+                throw ApiException.Invalid($"{item?.Name ?? "An item in your basket"} is no longer on the menu.", "lines");
             if (!Sizes.All.Contains(l.Size))
                 throw ApiException.Invalid($"Size must be S, M or L for {item.Name}.", "lines");
             if (l.Quantity is < 1 or > MaxQuantity)

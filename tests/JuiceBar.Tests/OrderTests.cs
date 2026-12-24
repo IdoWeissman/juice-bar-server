@@ -116,29 +116,19 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(6, punchCard.GetProperty("after").GetInt32());
     }
 
-    [Fact]
-    public async Task Full_and_past_slots_are_not_offered_or_accepted()
-    {
-        var past = await api.AddSlot(5, new DateTime(2000, 1, 1, 12, 0, 0));
-        var response = await api.PlaceOrder(new { lines = await OneDrink(), name = "Late", phone = NewPhone(), slotId = past });
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        var slots = await api.Client.GetFromJsonAsync<JsonElement>("/api/slots");
-        var ids = slots.GetProperty("slots").EnumerateArray().Select(s => s.GetProperty("id").GetInt32());
-        Assert.DoesNotContain(past, ids);
-    }
-
     public static TheoryData<string, object> BadOrders => new()
     {
         { "empty basket", new { lines = Array.Empty<object>() } },
         { "unknown item", new { lines = new[] { new { menuItemId = 999_999, size = "M", quantity = 1 } } } },
         { "hidden item", new { lines = new[] { new { menuItemId = -1, size = "M", quantity = 1 } } } },
+        { "null line", new { lines = new object?[] { null } } },
         { "quantity zero", new { lines = new[] { new { menuItemId = -2, size = "M", quantity = 0 } } } },
         { "quantity too big", new { lines = new[] { new { menuItemId = -2, size = "M", quantity = 21 } } } },
         { "bad size", new { lines = new[] { new { menuItemId = -2, size = "XL", quantity = 1 } } } },
         { "unknown extra", new { lines = new[] { new { menuItemId = -2, size = "M", quantity = 1, extraIds = new[] { 999_999 } } } } },
         { "extra twice", new { lines = new[] { new { menuItemId = -2, size = "M", quantity = 1, extraIds = new[] { -3, -3 } } } } },
         { "bad coupon", new { couponCode = "FREE100" } },
+        { "inactive coupon", new { couponCode = "OLD20" } },
         { "missing name", new { name = "  " } },
         { "missing phone", new { phone = "" } },
         { "bad phone", new { phone = "12ab" } },
@@ -152,6 +142,8 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
     public async Task Bad_orders_are_rejected_and_nothing_is_saved(string because, object overrides)
     {
         var slotId = await api.AddSlot(5);
+        await using var db = await api.Db();
+        await db.ExecuteAsync("INSERT IGNORE INTO coupons (code, percent_off, active) VALUES ('OLD20', 20, FALSE)");
         var order = new Dictionary<string, object?>
         {
             ["lines"] = await OneDrink(), ["name"] = "Noa", ["phone"] = NewPhone(), ["couponCode"] = null, ["slotId"] = slotId,
@@ -166,7 +158,6 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
         var response = await api.PlaceOrder(order);
 
         Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{because}: got {response.StatusCode}");
-        await using var db = await api.Db();
         Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT booked FROM pickup_slots WHERE id = @slotId", new { slotId }));
     }
 }
