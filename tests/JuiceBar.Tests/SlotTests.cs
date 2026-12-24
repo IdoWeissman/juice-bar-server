@@ -23,6 +23,7 @@ public class SlotTests(ApiFixture api) : IClassFixture<ApiFixture>
         var client = api.ClientAt(noon);
 
         var response = await client.GetFromJsonAsync<JsonElement>("/api/slots");
+        Assert.Equal("Ramat Gan", response.GetProperty("branch").GetString());
         Assert.True(response.GetProperty("isToday").GetBoolean());
         Assert.Equal("12:10", SlotsIn(response)[0].GetProperty("time").GetString());
 

@@ -5,7 +5,7 @@ namespace JuiceBar.Api;
 
 public sealed record SlotView(int Id, string Time, int Remaining);
 
-public sealed record SlotsResponse(DateOnly Date, bool IsToday, IReadOnlyList<SlotView> Slots);
+public sealed record SlotsResponse(string Branch, DateOnly Date, bool IsToday, IReadOnlyList<SlotView> Slots);
 
 public static class Slots
 {
@@ -23,7 +23,7 @@ public static class Slots
             """, new { now })).ToList();
 
         var date = rows.Count > 0 ? DateOnly.FromDateTime(rows[0].StartsAt) : DateOnly.FromDateTime(now);
-        return new SlotsResponse(date, date == DateOnly.FromDateTime(now),
+        return new SlotsResponse(branch.Name, date, date == DateOnly.FromDateTime(now),
             rows.Select(r => new SlotView(r.Id, r.StartsAt.ToString("HH:mm"), r.Capacity - r.Booked))
                 .ToList());
     }
