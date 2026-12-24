@@ -120,6 +120,7 @@ Locks are always taken in the same order (slot, then punch card), and a MySQL de
 ```
 db/schema.sql, db/seed.sql     tables and seed data (mounted into MySQL on first start)
 docker-compose.yml             MySQL 8.4 on port 3307
+.github/workflows/ci.yml       runs all the tests on GitHub on every push and pull request
 src/JuiceBar.Api/
   Program.cs                   endpoints and error handling
   Menu/                        menu models and MenuStore (load, save)
