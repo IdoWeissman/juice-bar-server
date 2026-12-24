@@ -11,11 +11,12 @@ services:
       - "3307:3306"
     volumes:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./db/starter-menu.sql:/docker-entrypoint-initdb.d/02-starter-menu.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/03-seed.sql:ro
       - ./db/seed.sql:/seed.sql:ro
       - juicebar-data:/var/lib/mysql
     healthcheck:
-      # Over TCP, which MySQL only opens once schema.sql and seed.sql have run.
+      # Over TCP, which MySQL only opens once the scripts above have run.
       test: ["CMD", "mysql", "-h127.0.0.1", "-ujuicebar", "-pjuicebar", "juicebar", "-e", "SELECT 1 FROM settings"]
       interval: 3s
       timeout: 3s

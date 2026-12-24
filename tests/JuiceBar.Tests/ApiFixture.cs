@@ -2,12 +2,14 @@ using System.Net.Http.Json;
 using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
 
 namespace JuiceBar.Tests;
 
 /// <summary>
-/// A fresh database per test class, built from db/schema.sql and db/seed.sql on the Docker Compose MySQL,
+/// A fresh database per test class, built from the scripts in db/ on the Docker Compose MySQL,
 /// and the real API running against it. Needs `docker compose up -d` first.
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
@@ -29,12 +31,7 @@ public sealed class ApiFixture : IAsyncLifetime
             await server.OpenAsync();
             await server.ExecuteAsync($"CREATE DATABASE {_database}");
         }
-        await using (var db = new MySqlConnection(ConnectionString))
-        {
-            await db.OpenAsync();
-            await db.ExecuteAsync(await File.ReadAllTextAsync(DbScript("schema.sql")));
-            await db.ExecuteAsync(await File.ReadAllTextAsync(DbScript("seed.sql")));
-        }
+        foreach (var script in new[] { "schema.sql", "starter-menu.sql", "seed.sql" }) await RunScript(script);
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             b.UseSetting("ConnectionStrings:JuiceBar", ConnectionString));
@@ -53,6 +50,25 @@ public sealed class ApiFixture : IAsyncLifetime
         var db = new MySqlConnection(ConnectionString);
         await db.OpenAsync();
         return db;
+    }
+
+    public async Task RunScript(string file)
+    {
+        await using var db = await Db();
+        await db.ExecuteAsync(await File.ReadAllTextAsync(DbScript(file)));
+    }
+
+    /// <summary>The same API and database, with the branch clock stopped at a local time.</summary>
+    public HttpClient ClientAt(DateTime branchTime)
+    {
+        var utc = TimeZoneInfo.ConvertTimeToUtc(branchTime, TimeZoneInfo.FindSystemTimeZoneById("Asia/Jerusalem"));
+        return _factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+            services.AddSingleton<TimeProvider>(new StoppedClock(utc)))).CreateClient();
+    }
+
+    private sealed class StoppedClock(DateTime utc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utc);
     }
 
     /// <summary>Adds a pickup slot far in the future (or in the past) and returns its id.</summary>

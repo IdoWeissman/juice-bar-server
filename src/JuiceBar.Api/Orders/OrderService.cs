@@ -12,7 +12,7 @@ public sealed record QuoteRequest(IReadOnlyList<OrderLineRequest> Lines, string?
 public sealed record PlaceOrderRequest(
     IReadOnlyList<OrderLineRequest> Lines, string? Phone, string? CouponCode, string? Name, int SlotId);
 
-public sealed record PlacedOrder(int OrderId, string PickupTime, DateTime PickupAt, string Name, Quote Quote);
+public sealed record PlacedOrder(int OrderId, DateOnly PickupDate, bool IsToday, string PickupTime, string Name, Quote Quote);
 
 public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
 {
@@ -35,7 +35,7 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
     /// <summary>
     /// Places an order in one transaction: locks the slot row, checks capacity, locks the punch card,
     /// prices the basket from saved prices, then saves the order with copies of names and prices.
-    /// Lock order is always slot then punch card. A deadlock is retried.
+    /// Lock order is always slot then punch card. A deadlock is tried again, three attempts in all.
     /// </summary>
     public async Task<PlacedOrder> PlaceAsync(PlaceOrderRequest request)
     {
@@ -74,9 +74,12 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
         var lines = await Resolve(db, tx, request.Lines);
         var coupon = await FindCoupon(db, tx, request.CouponCode);
 
-        await db.ExecuteAsync("INSERT IGNORE INTO punch_cards (phone, punches) VALUES (@phone, 0)", new { phone }, tx);
+        // Creates the card, or locks the existing one. INSERT IGNORE would only take a shared lock on an existing
+        // card, and two orders that both hold one deadlock as soon as either updates it.
+        await db.ExecuteAsync(
+            "INSERT INTO punch_cards (phone, punches) VALUES (@phone, 0) ON DUPLICATE KEY UPDATE phone = phone", new { phone }, tx);
         var punches = await db.ExecuteScalarAsync<int>(
-            "SELECT punches FROM punch_cards WHERE phone = @phone FOR UPDATE", new { phone }, tx);
+            "SELECT punches FROM punch_cards WHERE phone = @phone", new { phone }, tx);
         var quote = Pricing.Calculate(lines, punches, await MenuStore.PunchCardSize(db, tx), coupon);
 
         await db.ExecuteAsync("UPDATE pickup_slots SET booked = booked + 1 WHERE id = @Id", slot, tx);
@@ -117,7 +120,8 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
         }
 
         await tx.CommitAsync();
-        return new PlacedOrder(orderId, slot.StartsAt.ToString("HH:mm"), slot.StartsAt, name, quote);
+        return new PlacedOrder(orderId, DateOnly.FromDateTime(slot.StartsAt), slot.StartsAt.Date == branch.Now.Date,
+            slot.StartsAt.ToString("HH:mm"), name, quote);
     }
 
     /// <summary>Checks the basket against the saved menu: hidden or removed items and bad quantities are rejected.</summary>
@@ -125,6 +129,7 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
     {
         if (lines is null || lines.Count == 0) throw ApiException.Invalid("Your basket is empty.", "lines");
         if (lines.Count > MaxLines) throw ApiException.Invalid($"A basket can hold up to {MaxLines} lines.", "lines");
+        if (lines.Any(l => l is null)) throw ApiException.Invalid("A basket line cannot be empty.", "lines");
 
         var items = await MenuStore.ItemsById(db, lines.Select(l => l.MenuItemId).Distinct(), tx);
         var extras = await MenuStore.ExtrasById(db, lines.SelectMany(l => l.ExtraIds ?? []).Distinct(), tx);
@@ -132,7 +137,7 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
         return lines.Select(l =>
         {
             if (!items.TryGetValue(l.MenuItemId, out var item) || !item.OnMenu)
-                throw ApiException.Invalid("An item in your basket is no longer on the menu.", "lines");
+                throw ApiException.Invalid($"{item?.Name ?? "An item in your basket"} is no longer on the menu.", "lines");
             if (!Sizes.All.Contains(l.Size))
                 throw ApiException.Invalid($"Size must be S, M or L for {item.Name}.", "lines");
             if (l.Quantity is < 1 or > MaxQuantity)
