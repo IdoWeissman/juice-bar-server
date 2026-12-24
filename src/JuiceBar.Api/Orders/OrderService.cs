@@ -35,7 +35,7 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
     /// <summary>
     /// Places an order in one transaction: locks the slot row, checks capacity, locks the punch card,
     /// prices the basket from saved prices, then saves the order with copies of names and prices.
-    /// Lock order is always slot then punch card. A deadlock is retried.
+    /// Lock order is always slot then punch card. A deadlock is tried again, three attempts in all.
     /// </summary>
     public async Task<PlacedOrder> PlaceAsync(PlaceOrderRequest request)
     {
@@ -74,9 +74,12 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
         var lines = await Resolve(db, tx, request.Lines);
         var coupon = await FindCoupon(db, tx, request.CouponCode);
 
-        await db.ExecuteAsync("INSERT IGNORE INTO punch_cards (phone, punches) VALUES (@phone, 0)", new { phone }, tx);
+        // Creates the card, or locks the existing one. INSERT IGNORE would only take a shared lock on an existing
+        // card, and two orders that both hold one deadlock as soon as either updates it.
+        await db.ExecuteAsync(
+            "INSERT INTO punch_cards (phone, punches) VALUES (@phone, 0) ON DUPLICATE KEY UPDATE phone = phone", new { phone }, tx);
         var punches = await db.ExecuteScalarAsync<int>(
-            "SELECT punches FROM punch_cards WHERE phone = @phone FOR UPDATE", new { phone }, tx);
+            "SELECT punches FROM punch_cards WHERE phone = @phone", new { phone }, tx);
         var quote = Pricing.Calculate(lines, punches, await MenuStore.PunchCardSize(db, tx), coupon);
 
         await db.ExecuteAsync("UPDATE pickup_slots SET booked = booked + 1 WHERE id = @Id", slot, tx);

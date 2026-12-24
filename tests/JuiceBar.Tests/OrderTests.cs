@@ -88,11 +88,13 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
     public async Task Orders_at_once_on_one_phone_keep_the_punch_count_right()
     {
         var phone = NewPhone();
-        var slotId = await api.AddSlot(capacity: 50);
         var lines = await OneDrink();
+        // A slot each, so that only the punch card can make the orders wait for each other.
+        var slotIds = new List<int>();
+        for (var n = 0; n < 12; n++) slotIds.Add(await api.AddSlot(capacity: 1));
 
         // 12 single-drink orders at once on a 10-drink card: exactly one free drink, card ends at 2.
-        var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ =>
+        var responses = await Task.WhenAll(slotIds.Select(slotId =>
             api.PlaceOrder(new { lines, name = "Same phone", phone, slotId })));
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
@@ -100,7 +102,6 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(2, await db.ExecuteScalarAsync<int>("SELECT punches FROM punch_cards WHERE phone = @phone", new { phone }));
         Assert.Equal(1, await db.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM orders WHERE phone = @phone AND punch_discount > 0", new { phone }));
-        Assert.Equal(12, await db.ExecuteScalarAsync<int>("SELECT booked FROM pickup_slots WHERE id = @slotId", new { slotId }));
     }
 
     [Fact]
