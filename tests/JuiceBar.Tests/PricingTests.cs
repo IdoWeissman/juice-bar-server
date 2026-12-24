@@ -72,6 +72,16 @@ public class PricingTests
         Assert.Equal(42m, quote.PunchDiscount);
     }
 
+    [Theory]
+    [InlineData(8, 5)]
+    [InlineData(9, 2)]
+    public void A_card_fuller_than_a_shrunk_size_is_one_drink_away_from_one_free(int punches, int newSize)
+    {
+        var quote = Pricing.Calculate([new(GreenBoost, "S", 1, [])], punches, newSize, null);
+        Assert.Equal(new PunchCardResult(newSize - 1, 0, newSize, 1), quote.PunchCard);
+        Assert.Equal(0m, quote.Total);
+    }
+
     [Fact]
     public void Free_items_and_free_extras_cost_nothing_and_earn_no_punches()
     {

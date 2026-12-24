@@ -41,8 +41,10 @@ public static class Pricing
 
         PunchCardResult? card = null;
         var punchDiscount = 0m;
-        if (punchesBefore is { } before)
+        if (punchesBefore is { } saved)
         {
+            // Staff may have shrunk the card since these punches were saved: a full card is one drink from free.
+            var before = Math.Min(saved, cardSize - 1);
             var earning = lines.Where(l => !l.Item.IsFree).Sum(l => l.Quantity);
             var freeDrinks = (before + earning) / cardSize;
             card = new PunchCardResult(before, (before + earning) % cardSize, cardSize, freeDrinks);
