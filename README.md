@@ -50,7 +50,7 @@ dotnet test
 
 Each test class creates its own throwaway database from `db/schema.sql` and `db/seed.sql`, runs the real API against it in memory, and then drops it. The tests cover:
 
-- **Totals:** 2 × Green Boost M + Ginger and 1 × Berry Blast L come to 85, and with FRESH10 to 76.50. Also the free drink, coupon after free drink, several free drinks in one order, free items, and rounding.
+- **Totals:** 2 × Green Boost M + Ginger and 1 × Berry Blast L come to 85, and with FRESH10 to 76.50. Also the free drink, coupon after free drink, several free drinks in one order, a card shrunk below its punches, free items, and rounding.
 - **Last place in a slot:** 8 orders race for a slot with 1 place. Exactly one is saved; the other 7 get `409 slot_full` with "… just filled up".
 - **One phone at once:** 12 single-drink orders on one phone at the same time leave the card at 2, with exactly one free drink.
 - **Rejected orders:** hidden, removed or unknown items; bad sizes, quantities and extras; bad coupons; missing name, phone or slot; past slots. None of these book a place.
@@ -92,6 +92,7 @@ Locks are always taken in the same order (slot, then punch card), and a MySQL de
 | Punch card belongs to | A phone number, digits only, so `050-555-0142` and `0505550142` are the same card. The basket has an optional phone field; checkout requires it and carries it over. |
 | What earns a punch | Every paid drink unit (2 × Green Boost = 2 punches). Free items such as Water cup earn none. |
 | Which drink is free | When the card reaches its size (default 10, set in Menu setup), the **cheapest paid drink in that order** is free at its size price. **Extras on it are still charged.** The card then carries on from the remainder: 8 + 3 drinks gives one free drink and a card at 1. A big order can earn more than one. |
+| Shrinking the card | If staff lower the card size below the punches a customer already has, the card counts as one short of full: 8 punches on a card cut to 5 shows as 4 of 5, and the next paid drink completes it. |
 | Free drink and coupon | Both apply. The free drink comes off first, then the coupon's percentage off what is left, rounded to 0.01 (half away from zero). |
 | Coupons | One per order, case-insensitive. An unknown or inactive code is rejected, never silently dropped. |
 | One place in a slot | **One order**, whatever its size. Seeded slots hold 5 orders. |
@@ -99,7 +100,7 @@ Locks are always taken in the same order (slot, then punch card), and a MySQL de
 | Time zone | Slots are in branch local time, `Asia/Jerusalem` (`Branch:TimeZone`). The database container runs in the same zone so the seed's `CURDATE()` matches. |
 | Wording | Menu setup says "Drinks to collect before one is free"; the kiosk says "Your 10th drink is free". Both mean every 10th drink is free. |
 | Removing items | Removing an item deletes it from the menu. Past orders are unaffected because they hold their own copies. Unticking "On menu" hides it instead. |
-| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. If two staff save at once, the last save wins. |
+| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, so nothing typed is silently lost. If two staff save at once, the last save wins. |
 | Missing design controls | Edit, remove and add for items and extras, and edit or remove for basket lines, follow the design's style. **Edit** on an item loads it into the "Add an item" card. |
 | Branch selector | Not built, as the brief allows (one branch). |
 | Slot list | The kiosk shows the next 14 slots (two rows, like the design), with "Show later times" for the rest. It refreshes every 30 seconds and right after a "just filled up" error. |
@@ -108,9 +109,10 @@ Locks are always taken in the same order (slot, then punch card), and a MySQL de
 
 - No sign-in for Menu setup (out of scope in the brief). Anyone who can reach `/setup` can change the menu.
 - Pickup slots are created by the seed script, not on a schedule, so it must be run again each day (see above).
+- If the connection drops after the server saves an order but before the kiosk hears back, placing it again creates a second order.
 - Slot capacity is fixed at 5 by the seed; there is no screen for it (none was asked for).
 - No client-side automated tests. The screens were checked by hand in Chrome at 1080 px and 375 px: a full order, the "just filled up" error, the coupon, and saving the menu.
-- Checking that the screens match the designs was done by eye against the brief's PDF appendix; the separate design PNGs were not available.
+- Checking that the screens match the designs was done by eye against the brief's PDF appendix; the separate design PNGs the brief mentions were not supplied.
 - If a customer's quote and the final order differ (the menu changed, or another order used the same punch card in between), the server's figure at order time wins, and the success screen shows it.
 
 ## Layout
