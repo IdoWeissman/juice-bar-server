@@ -11,9 +11,6 @@ builder.Services.AddSingleton(_ => new MySqlDataSource(
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Branch>();
 builder.Services.AddScoped<OrderService>();
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
-    .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 
@@ -35,7 +32,6 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new ApiError("invalid", "The request could not be read.", null));
     }
 });
-app.UseCors();
 
 var api = app.MapGroup("/api");
 
