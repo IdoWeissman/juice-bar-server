@@ -59,10 +59,7 @@ api.MapGet("/slots", (MySqlDataSource ds, Branch branch) => Slots.Upcoming(ds, b
 api.MapPost("/orders/quote", (QuoteRequest request, OrderService orders) => orders.QuoteAsync(request));
 
 api.MapPost("/orders", async (PlaceOrderRequest request, OrderService orders) =>
-{
-    var order = await orders.PlaceAsync(request);
-    return Results.Created($"/api/orders/{order.OrderId}", order);
-});
+    Results.Json(await orders.PlaceAsync(request), statusCode: StatusCodes.Status201Created));
 
 app.Run();
 

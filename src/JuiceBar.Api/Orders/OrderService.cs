@@ -12,7 +12,7 @@ public sealed record QuoteRequest(IReadOnlyList<OrderLineRequest> Lines, string?
 public sealed record PlaceOrderRequest(
     IReadOnlyList<OrderLineRequest> Lines, string? Phone, string? CouponCode, string? Name, int SlotId);
 
-public sealed record PlacedOrder(int OrderId, string PickupTime, DateTime PickupAt, string Name, Quote Quote);
+public sealed record PlacedOrder(int OrderId, DateOnly PickupDate, bool IsToday, string PickupTime, string Name, Quote Quote);
 
 public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
 {
@@ -120,7 +120,8 @@ public sealed class OrderService(MySqlDataSource dataSource, Branch branch)
         }
 
         await tx.CommitAsync();
-        return new PlacedOrder(orderId, slot.StartsAt.ToString("HH:mm"), slot.StartsAt, name, quote);
+        return new PlacedOrder(orderId, DateOnly.FromDateTime(slot.StartsAt), slot.StartsAt.Date == branch.Now.Date,
+            slot.StartsAt.ToString("HH:mm"), name, quote);
     }
 
     /// <summary>Checks the basket against the saved menu: hidden or removed items and bad quantities are rejected.</summary>

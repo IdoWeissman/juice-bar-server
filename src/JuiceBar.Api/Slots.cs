@@ -3,7 +3,7 @@ using MySqlConnector;
 
 namespace JuiceBar.Api;
 
-public sealed record SlotView(int Id, string Time, DateTime StartsAt, int Capacity, int Remaining);
+public sealed record SlotView(int Id, string Time, int Remaining);
 
 public sealed record SlotsResponse(DateOnly Date, bool IsToday, IReadOnlyList<SlotView> Slots);
 
@@ -24,7 +24,7 @@ public static class Slots
 
         var date = rows.Count > 0 ? DateOnly.FromDateTime(rows[0].StartsAt) : DateOnly.FromDateTime(now);
         return new SlotsResponse(date, date == DateOnly.FromDateTime(now),
-            rows.Select(r => new SlotView(r.Id, r.StartsAt.ToString("HH:mm"), r.StartsAt, r.Capacity, r.Capacity - r.Booked))
+            rows.Select(r => new SlotView(r.Id, r.StartsAt.ToString("HH:mm"), r.Capacity - r.Booked))
                 .ToList());
     }
 }
