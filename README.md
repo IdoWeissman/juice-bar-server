@@ -56,7 +56,7 @@ Each test class creates its own throwaway database from `db/schema.sql` and `db/
 - **Rejected orders:** hidden, removed or unknown items; bad sizes, quantities and extras; bad coupons; missing name, phone or slot; past slots. None of these book a place.
 - **Browser prices are ignored:** an order that sends its own price still costs the menu price.
 - **Saved orders keep their prices:** an order keeps its names and prices after the menu changes.
-- **Menu setup:** add, edit, hide and remove items and extras, change the punch card, and reject bad menus with nothing saved.
+- **Menu setup:** add, edit, hide and remove items and extras, change the punch card, and reject bad menus with nothing saved. The Menu setup screen has its own tests in the client repo: `npm test`.
 
 The race tests were checked by taking the `FOR UPDATE` locks out of the order code. Both tests then failed, and both passed again once the locks were back.
 
@@ -100,7 +100,7 @@ Locks are always taken in the same order (slot, then punch card), and a MySQL de
 | Time zone | Slots are in branch local time, `Asia/Jerusalem` (`Branch:TimeZone`). The database container runs in the same zone so the seed's `CURDATE()` matches. |
 | Wording | Menu setup says "Drinks to collect before one is free"; the kiosk says "Your 10th drink is free". Both mean every 10th drink is free. |
 | Removing items | Removing an item deletes it from the menu. Past orders are unaffected because they hold their own copies. Unticking "On menu" hides it instead. |
-| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, so nothing typed is silently lost. If two staff save at once, the last save wins. |
+| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, so nothing typed is silently lost. If two staff edit at once, the last save wins, and it also removes items and extras the other added in the meantime. |
 | Missing design controls | Edit, remove and add for items and extras, and edit or remove for basket lines, follow the design's style. **Edit** on an item loads it into the "Add an item" card. |
 | Branch selector | Not built, as the brief allows (one branch). |
 | Slot list | The kiosk shows the next 14 slots (two rows, like the design), with "Show later times" for the rest. It refreshes every 30 seconds and right after a "just filled up" error. |
@@ -111,7 +111,7 @@ Locks are always taken in the same order (slot, then punch card), and a MySQL de
 - Pickup slots are created by the seed script, not on a schedule, so it must be run again each day (see above).
 - If the connection drops after the server saves an order but before the kiosk hears back, placing it again creates a second order.
 - Slot capacity is fixed at 5 by the seed; there is no screen for it (none was asked for).
-- No client-side automated tests. The screens were checked by hand in Chrome at 1080 px and 375 px: a full order, the "just filled up" error, the coupon, and saving the menu.
+- Only Menu setup has client-side automated tests (run `npm test` in the client repo). The kiosk and checkout screens have none. All screens were checked by hand in Chrome at 1080 px and 375 px: a full order, the "just filled up" error, the coupon, and saving the menu.
 - Checking that the screens match the designs was done by eye against the brief's PDF appendix; the separate design PNGs the brief mentions were not supplied.
 - If a customer's quote and the final order differ (the menu changed, or another order used the same punch card in between), the server's figure at order time wins, and the success screen shows it.
 

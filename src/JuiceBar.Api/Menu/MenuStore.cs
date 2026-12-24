@@ -97,6 +97,8 @@ public static class MenuStore
     private static void Validate(SaveMenuRequest menu)
     {
         if (menu.Items is null || menu.Extras is null) throw ApiException.Invalid("Items and extras are required.");
+        if (menu.Items.Any(i => i is null) || menu.Extras.Any(e => e is null))
+            throw ApiException.Invalid("Items and extras cannot be empty.");
         if (menu.PunchCardSize is < 2 or > 100)
             throw ApiException.Invalid("Drinks to collect must be between 2 and 100.", "punchCardSize");
 
