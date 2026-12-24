@@ -53,6 +53,7 @@ Each test class creates its own throwaway database from the scripts in `db/`, ru
 - **Totals:** 2 × Green Boost M + Ginger and 1 × Berry Blast L come to 85, and with FRESH10 to 76.50. Also the free drink, coupon after free drink, several free drinks in one order, a card shrunk below its punches, free items, and rounding.
 - **Last place in a slot:** 8 orders race for a slot with 1 place. Exactly one is saved; the other 7 get `409 slot_full` with "… just filled up".
 - **One phone at once:** 12 single-drink orders on one phone at the same time, each for a different slot, all succeed and leave the card at 2, with exactly one free drink.
+- **One card per number:** a phone typed with the country code uses the same punch card as the local form.
 - **Rejected orders:** hidden, removed or unknown items; bad sizes, quantities and extras; empty lines; unknown and inactive coupons; missing name, phone or slot; past slots. None of these book a place.
 - **Slots through the day:** slots that have started are hidden, full ones are listed with 0 places, and after the last one tomorrow is offered.
 - **Daily seed:** running it again adds missing slots and never brings back a removed menu.
@@ -91,7 +92,7 @@ Locks are always taken in the same order (slot, then punch card), and an order t
 
 | Question | Decision |
 | --- | --- |
-| Punch card belongs to | A phone number, digits only, so `050-555-0142` and `0505550142` are the same card. The basket has an optional phone field; checkout requires it and carries it over. |
+| Punch card belongs to | A phone number. Dashes and the Israeli country code don't matter, so `050-555-0142`, `0505550142` and `+972 50-555-0142` are the same card. The basket has an optional phone field; checkout requires it and carries it over. |
 | What earns a punch | Every paid drink unit (2 × Green Boost = 2 punches). Free items such as Water cup earn none. |
 | Which drink is free | When the card reaches its size (default 10, set in Menu setup), the **cheapest paid drink in that order** is free at its size price. **Extras on it are still charged.** The card then carries on from the remainder: 8 + 3 drinks gives one free drink and a card at 1. A big order can earn more than one. |
 | Shrinking the card | If staff lower the card size below the punches a customer already has, the card counts as one short of full: 8 punches on a card cut to 5 shows as 4 of 5, and the next paid drink completes it. |
@@ -103,10 +104,12 @@ Locks are always taken in the same order (slot, then punch card), and an order t
 | Time zone | Slots are in branch local time, `Asia/Jerusalem` (`Branch:TimeZone`). The database container runs in the same zone so the seed's `CURDATE()` matches. |
 | Wording | Menu setup says "Drinks to collect before one is free"; the kiosk says "Your 10th drink is free". Both mean every 10th drink is free. |
 | Removing items | Removing an item deletes it from the menu. Past orders are unaffected because they hold their own copies. Unticking "On menu" hides it instead. |
-| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, and won't open another row over a half-typed one, so nothing typed is silently lost. If two staff edit at once, the last save wins, and it also removes items and extras the other added in the meantime. The exception is a save that still contains something the other removed: it is refused with a message to reload. |
+| Saving the menu | Menu setup edits a local copy; **Save menu** sends the whole menu in one transaction. It asks staff to finish or cancel an item or extra they are still editing, and won't open another row over a half-typed one, so nothing typed is silently lost. Leaving the page with unsaved changes asks first. If two staff edit at once, the last save wins, and it also removes items and extras the other added in the meantime. The exception is a save that still contains something the other removed: it is refused with a message to reload. |
 | Missing design controls | Edit, remove and add for items and extras, and edit or remove for basket lines, follow the design's style. **Edit** on an item loads it into the "Add an item" card. |
-| Branch selector | Not built, as the brief allows (one branch). |
-| Slot list | The kiosk shows the next 14 slots (two rows, like the design), with "Show later times" for the rest. It refreshes every 30 seconds and right after a "just filled up" error. |
+| Branch selector | Not built, as the brief allows (one branch). Checkout shows the branch name, as in the design; it is set in `appsettings.json` (`Branch:Name`). |
+| Free extras | The kiosk offers them too ("+ Ice"), so a customer can ask for one. The design only shows the paid ones. |
+| Abandoned basket | The basket and the phone typed in it stay on the kiosk until the order is placed, the lines are removed or the tab is closed. There is no idle reset. |
+| Slot list | The kiosk shows the next 14 slots (two rows, like the design), with "Show later times" for the rest. It refreshes every 30 seconds and right after a "just filled up" error. If the chosen time fills up in the meantime, the next refresh says so and lets go of it. |
 
 ## Not done / known limits
 
@@ -114,7 +117,7 @@ Locks are always taken in the same order (slot, then punch card), and an order t
 - Pickup slots are created by the seed script, not on a schedule, so it must be run again each day (see above).
 - If the connection drops after the server saves an order but before the kiosk hears back, placing it again creates a second order.
 - Slot capacity is fixed at 5 by the seed; there is no screen for it (none was asked for).
-- The client tests (`npm test` in the client repo) cover Menu setup edits, menu changes on an open kiosk, network failures, the basket editor and typed coupons, not every path. All screens were also checked in Chrome at 1080, 375 and 320 px: a full order, the "just filled up" error, the coupon, and saving the menu.
+- The client tests (`npm test` in the client repo) cover Menu setup edits, leaving it with unsaved changes, a pickup time that fills up, menu changes on an open kiosk, network failures, the basket editor and typed coupons, not every path. All screens were also checked in Chrome at 1080, 375 and 320 px: a full order, the "just filled up" error, the coupon, and saving the menu.
 - Checking that the screens match the designs was done by eye against the brief's PDF appendix; the separate design PNGs the brief mentions were not supplied.
 - If a customer's quote and the final order differ (the menu changed, or another order used the same punch card in between), the server's figure at order time wins, and the success screen shows it.
 

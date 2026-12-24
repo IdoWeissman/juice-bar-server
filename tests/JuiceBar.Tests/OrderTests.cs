@@ -116,6 +116,26 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(6, punchCard.GetProperty("after").GetInt32());
     }
 
+    [Theory]
+    [InlineData("+972 50-555-0199")]
+    [InlineData("972505550199")]
+    [InlineData("00972505550199")]
+    [InlineData("+972 (0)50-555-0199")]
+    public async Task A_number_with_the_country_code_uses_the_same_punch_card(string international)
+    {
+        await using var db = await api.Db();
+        await db.ExecuteAsync("REPLACE INTO punch_cards (phone, punches) VALUES ('0505550199', 4)");
+
+        var response = await api.PlaceOrder(new
+        {
+            lines = await OneDrink(), name = "Noa", phone = international, slotId = await api.AddSlot(5),
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(5, await db.ExecuteScalarAsync<int>("SELECT punches FROM punch_cards WHERE phone = '0505550199'"));
+        Assert.Equal(0, await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM punch_cards WHERE phone LIKE '%972505550199'"));
+    }
+
     public static TheoryData<string, object> BadOrders => new()
     {
         { "empty basket", new { lines = Array.Empty<object>() } },
@@ -132,6 +152,7 @@ public class OrderTests(ApiFixture api) : IClassFixture<ApiFixture>
         { "missing name", new { name = "  " } },
         { "missing phone", new { phone = "" } },
         { "bad phone", new { phone = "12ab" } },
+        { "country code with too few digits", new { phone = "+972 50 555" } },
         { "missing slot", new { slotId = 0 } },
     };
 
