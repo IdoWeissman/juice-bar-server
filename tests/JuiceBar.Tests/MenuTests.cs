@@ -84,6 +84,8 @@ public class MenuTests(ApiFixture api) : IClassFixture<ApiFixture>
     [InlineData("duplicate name")]
     [InlineData("punch card too small")]
     [InlineData("paid extra without price")]
+    [InlineData("empty item")]
+    [InlineData("empty extra")]
     public async Task Bad_menus_are_rejected_and_nothing_changes(string problem)
     {
         var before = (await AdminMenu()).ToJsonString();
@@ -98,6 +100,8 @@ public class MenuTests(ApiFixture api) : IClassFixture<ApiFixture>
             case "duplicate name": item["name"] = "Vanilla Oat"; break;
             case "punch card too small": menu["punchCardSize"] = 1; break;
             case "paid extra without price": menu["extras"]!.AsArray()[0]!["price"] = null; break;
+            case "empty item": menu["items"]!.AsArray().Add(null); break;
+            case "empty extra": menu["extras"]!.AsArray().Add(null); break;
         }
 
         var response = await Save(menu);
